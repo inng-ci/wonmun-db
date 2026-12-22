@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이너젠 원문·DB 질의실</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --brand:#14306B; --accent:#2F6AB8; --night:#060F26; --ink:#0E1B33; --bg:#F4F6F9; --line:#D9DEE7; --mute:#5B6576; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--night); color:#fff; padding:18px 28px; display:flex; align-items:baseline; gap:14px; }
+  header b { font-size:15px; letter-spacing:.08em; }
+  header span { font-size:13px; opacity:.75; }
+  main { max-width:640px; margin:72px auto; padding:0 24px; }
+  h1 { font-size:26px; color:var(--brand); margin:0 0 10px; }
+  p { line-height:1.7; margin:0 0 14px; }
+  .card { background:#fff; border:1px solid var(--line); border-top:4px solid var(--brand); padding:26px 28px; margin-top:26px; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .row:last-child { border-bottom:0; }
+  .st { font-weight:600; }
+  .on { color:#1B7F3B; } .off { color:var(--mute); } .wait { color:var(--accent); }
+  a.btn { display:inline-block; margin-top:18px; background:var(--brand); color:#fff; padding:10px 18px; text-decoration:none; font-size:14px; }
+  a.btn:hover { background:var(--accent); }
+  .small { font-size:12.5px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header><b>INNG</b><span>INNerGEN Carbon Intelligence</span></header>
+<main>
+  <h1>원문·DB 질의실</h1>
+  <p id="msg">질의실 서버에 연결하고 있습니다…</p>
+  <div class="card" id="list"></div>
+  <p class="small" style="margin-top:22px">기후공시·배출권·감축방법론·CBAM·SBTi 등 공개 원문을 찾아 근거와 함께 답하는 질의실입니다. 공개 등급 자료만 씁니다.<br>
+  이 주소는 바뀌지 않습니다. 실제 서버 주소는 켤 때마다 바뀌므로 이 주소를 저장해 두세요.</p>
+</main>
+<script>
+const SITES = ["pc", "oracle"];           // 앞쪽부터 살아 있는 서버로 넘긴다
+const T = () => "?t=" + Date.now();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function note(site) {
+  try { const r = await fetch(site + ".json" + T(), {cache: "no-store"}); return r.ok ? await r.json() : null; }
+  catch { return null; }
+}
+async function alive(url) {
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(url)) return false;
+  const c = new AbortController(); const k = setTimeout(() => c.abort(), 7000);
+  try { const r = await fetch(url + "/api/alive" + T(), {signal: c.signal, cache: "no-store"}); return r.ok && (await r.json()).ok === true; }
+  catch { return false; } finally { clearTimeout(k); }
+}
+function draw(rows) {
+  document.getElementById("list").innerHTML = rows.map(r =>
+    `<div class="row"><span>${esc(r.name)}</span><span class="st ${r.cls}">${esc(r.text)}</span></div>`).join("");
+}
+(async () => {
+  const notes = (await Promise.all(SITES.map(note))).map((n, i) => n || {name: SITES[i], on: false});
+  const rows = notes.map(n => ({name: n.name, cls: "wait", text: n.on ? "확인 중" : "꺼짐"}));
+  draw(rows);
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (!n.on) { rows[i] = {name: n.name, cls: "off", text: "꺼짐" + (n.since ? ` (${n.since}부터)` : "")}; draw(rows); continue; }
+    if (await alive(n.url)) {
+      rows[i] = {name: n.name, cls: "on", text: "켜짐 — 이동합니다"}; draw(rows);
+      document.getElementById("msg").innerHTML = `질의실로 이동합니다. 넘어가지 않으면 <a href="${esc(n.url)}/">여기</a>를 누르세요.`;
+      location.replace(n.url + "/");
+      return;
+    }
+    rows[i] = {name: n.name, cls: "off", text: "응답 없음"}; draw(rows);
+  }
+  document.getElementById("msg").innerHTML = "지금은 질의실이 꺼져 있습니다. 잠시 뒤 다시 열어 주세요." +
+    '<br><a class="btn" href="javascript:location.reload()">다시 확인</a>';
+})();
+</script>
+</body>
+</html>
